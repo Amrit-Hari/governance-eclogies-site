@@ -1,0 +1,905 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Governance Ecologies of the World</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.8.5/d3.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/topojson/3.0.2/topojson.min.js"></script>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,300;0,400;0,600;1,300;1,400&family=DM+Mono:wght@300;400&display=swap');
+
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+body {
+  background: #0a0a0f;
+  color: #d4c5a0;
+  font-family: 'Cormorant Garamond', Georgia, serif;
+  overflow: hidden;
+  height: 100vh;
+  width: 100vw;
+}
+
+/* Grain overlay */
+body::after {
+  content: '';
+  position: fixed;
+  inset: 0;
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)' opacity='0.03'/%3E%3C/svg%3E");
+  pointer-events: none;
+  z-index: 9999;
+}
+
+#map-container {
+  width: 100%;
+  height: 100vh;
+  position: relative;
+}
+
+svg#world-map {
+  width: 100%;
+  height: 100%;
+}
+
+.land {
+  fill: #16161e;
+  stroke: #2a2a3a;
+  stroke-width: 0.4;
+}
+
+.land:hover {
+  fill: #1c1c28;
+}
+
+.graticule {
+  fill: none;
+  stroke: #1a1a28;
+  stroke-width: 0.3;
+}
+
+.sphere {
+  fill: #0c0c14;
+  stroke: #1e1e30;
+  stroke-width: 0.6;
+}
+
+/* Society dots */
+.society-dot {
+  cursor: pointer;
+  transition: r 0.3s ease, opacity 0.4s ease;
+}
+
+.society-dot.active {
+  animation: pulse-glow 2.5s ease-in-out infinite;
+}
+
+@keyframes pulse-glow {
+  0%, 100% { filter: drop-shadow(0 0 3px rgba(212, 175, 85, 0.4)); }
+  50% { filter: drop-shadow(0 0 8px rgba(212, 175, 85, 0.8)); }
+}
+
+.society-dot.fictional {
+  animation: pulse-fiction 2.5s ease-in-out infinite;
+}
+
+@keyframes pulse-fiction {
+  0%, 100% { filter: drop-shadow(0 0 3px rgba(120, 180, 255, 0.4)); }
+  50% { filter: drop-shadow(0 0 8px rgba(120, 180, 255, 0.8)); }
+}
+
+/* Header */
+#header {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  padding: 20px 32px 12px;
+  background: linear-gradient(to bottom, rgba(10,10,15,0.95) 0%, rgba(10,10,15,0.7) 70%, transparent 100%);
+  z-index: 100;
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  pointer-events: none;
+}
+
+#header > * { pointer-events: all; }
+
+#title-block h1 {
+  font-size: 1.6rem;
+  font-weight: 300;
+  letter-spacing: 0.15em;
+  text-transform: uppercase;
+  color: #c9b87a;
+  line-height: 1;
+}
+
+#title-block .subtitle {
+  font-size: 0.78rem;
+  font-family: 'DM Mono', monospace;
+  color: #6a6255;
+  letter-spacing: 0.08em;
+  margin-top: 4px;
+}
+
+#active-count {
+  font-family: 'DM Mono', monospace;
+  font-size: 0.75rem;
+  color: #6a6255;
+  text-align: right;
+  line-height: 1.6;
+}
+
+#active-count .num {
+  color: #c9b87a;
+  font-size: 1.4rem;
+  font-family: 'Cormorant Garamond', serif;
+  font-weight: 600;
+}
+
+/* Timeline controls */
+#timeline-panel {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  padding: 12px 32px 24px;
+  background: linear-gradient(to top, rgba(10,10,15,0.97) 0%, rgba(10,10,15,0.8) 60%, transparent 100%);
+  z-index: 100;
+}
+
+#year-display {
+  text-align: center;
+  font-size: 2.2rem;
+  font-weight: 300;
+  color: #c9b87a;
+  letter-spacing: 0.1em;
+  margin-bottom: 8px;
+  line-height: 1;
+  text-shadow: 0 0 20px rgba(201,184,122,0.3);
+}
+
+#year-display .era {
+  font-size: 0.7rem;
+  font-family: 'DM Mono', monospace;
+  color: #6a6255;
+  letter-spacing: 0.15em;
+  display: block;
+  margin-top: 2px;
+}
+
+#slider-row {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-bottom: 10px;
+}
+
+#play-btn {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  border: 1px solid #3a3528;
+  background: rgba(25,24,20,0.8);
+  color: #c9b87a;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 14px;
+  transition: all 0.3s;
+  flex-shrink: 0;
+}
+
+#play-btn:hover {
+  background: rgba(201,184,122,0.15);
+  border-color: #c9b87a;
+}
+
+#timeline-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 3px;
+  background: #1e1c18;
+  border-radius: 2px;
+  outline: none;
+  cursor: pointer;
+}
+
+#timeline-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #c9b87a;
+  cursor: pointer;
+  box-shadow: 0 0 10px rgba(201,184,122,0.5);
+  transition: transform 0.15s;
+}
+
+#timeline-slider::-webkit-slider-thumb:hover {
+  transform: scale(1.3);
+}
+
+#timeline-slider::-moz-range-thumb {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #c9b87a;
+  cursor: pointer;
+  border: none;
+  box-shadow: 0 0 10px rgba(201,184,122,0.5);
+}
+
+#bottom-controls {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+#epoch-markers {
+  display: flex;
+  gap: 16px;
+  font-family: 'DM Mono', monospace;
+  font-size: 0.65rem;
+  color: #4a4438;
+  letter-spacing: 0.05em;
+}
+
+.epoch-mark {
+  cursor: pointer;
+  transition: color 0.2s;
+  padding: 2px 6px;
+  border-radius: 3px;
+}
+
+.epoch-mark:hover {
+  color: #c9b87a;
+  background: rgba(201,184,122,0.08);
+}
+
+#fiction-toggle {
+  font-family: 'DM Mono', monospace;
+  font-size: 0.72rem;
+  letter-spacing: 0.08em;
+  padding: 8px 18px;
+  border: 1px solid #2a3548;
+  border-radius: 20px;
+  background: rgba(15,20,35,0.8);
+  color: #5a7aaa;
+  cursor: pointer;
+  transition: all 0.4s;
+  position: relative;
+  overflow: hidden;
+}
+
+#fiction-toggle::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(135deg, rgba(80,140,220,0.1), rgba(160,100,255,0.1));
+  opacity: 0;
+  transition: opacity 0.4s;
+}
+
+#fiction-toggle:hover {
+  border-color: #5a7aaa;
+  color: #7aa0d4;
+}
+
+#fiction-toggle:hover::before { opacity: 1; }
+
+#fiction-toggle.active {
+  border-color: #5a7aaa;
+  background: rgba(40,60,100,0.3);
+  color: #a0c0ee;
+  box-shadow: 0 0 15px rgba(80,140,220,0.15);
+}
+
+#fiction-toggle.active::before { opacity: 1; }
+
+/* Tooltip card */
+#tooltip {
+  position: absolute;
+  z-index: 200;
+  pointer-events: none;
+  opacity: 0;
+  transform: translateY(8px);
+  transition: opacity 0.25s, transform 0.25s;
+  max-width: 340px;
+  min-width: 240px;
+}
+
+#tooltip.visible {
+  opacity: 1;
+  transform: translateY(0);
+  pointer-events: all;
+}
+
+#tooltip-inner {
+  background: rgba(14,14,20,0.96);
+  border: 1px solid #2a2a3a;
+  border-radius: 8px;
+  padding: 16px 18px;
+  backdrop-filter: blur(10px);
+  box-shadow: 0 8px 32px rgba(0,0,0,0.6);
+}
+
+#tooltip .tt-name {
+  font-size: 1.15rem;
+  font-weight: 400;
+  color: #c9b87a;
+  margin-bottom: 2px;
+  line-height: 1.2;
+}
+
+#tooltip .tt-name.fictional {
+  color: #7ab0e8;
+}
+
+#tooltip .tt-time {
+  font-family: 'DM Mono', monospace;
+  font-size: 0.65rem;
+  color: #6a6255;
+  margin-bottom: 8px;
+  letter-spacing: 0.05em;
+}
+
+#tooltip .tt-geo {
+  font-size: 0.78rem;
+  color: #8a7d68;
+  margin-bottom: 8px;
+  font-style: italic;
+}
+
+#tooltip .tt-label {
+  font-family: 'DM Mono', monospace;
+  font-size: 0.58rem;
+  color: #4a4438;
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+  margin-top: 8px;
+  margin-bottom: 3px;
+}
+
+#tooltip .tt-body {
+  font-size: 0.82rem;
+  color: #a09580;
+  line-height: 1.5;
+}
+
+#tooltip .tt-size {
+  font-family: 'DM Mono', monospace;
+  font-size: 0.65rem;
+  color: #5a5448;
+  margin-top: 6px;
+}
+
+#tooltip .tt-close {
+  position: absolute;
+  top: 8px;
+  right: 10px;
+  cursor: pointer;
+  color: #4a4438;
+  font-size: 16px;
+  line-height: 1;
+  pointer-events: all;
+}
+
+#tooltip .tt-close:hover { color: #c9b87a; }
+
+/* Fiction overlay text */
+#fiction-banner {
+  position: absolute;
+  top: 72px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 90;
+  font-family: 'DM Mono', monospace;
+  font-size: 0.68rem;
+  color: #5a7aaa;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  opacity: 0;
+  transition: opacity 0.5s;
+  pointer-events: none;
+  text-shadow: 0 0 12px rgba(80,140,220,0.3);
+}
+
+#fiction-banner.visible { opacity: 1; }
+
+/* Speed control */
+#speed-control {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-family: 'DM Mono', monospace;
+  font-size: 0.6rem;
+  color: #4a4438;
+}
+
+#speed-control button {
+  background: none;
+  border: 1px solid #2a2520;
+  color: #6a6255;
+  padding: 2px 8px;
+  border-radius: 3px;
+  cursor: pointer;
+  font-family: inherit;
+  font-size: inherit;
+  transition: all 0.2s;
+}
+
+#speed-control button:hover {
+  border-color: #c9b87a;
+  color: #c9b87a;
+}
+
+#speed-control button.active-speed {
+  border-color: #c9b87a;
+  color: #c9b87a;
+  background: rgba(201,184,122,0.1);
+}
+
+/* Legend */
+#legend {
+  position: absolute;
+  bottom: 130px;
+  right: 28px;
+  z-index: 90;
+  font-family: 'DM Mono', monospace;
+  font-size: 0.6rem;
+  color: #4a4438;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.legend-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.legend-swatch {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+</style>
+</head>
+<body>
+
+<div id="map-container">
+  <svg id="world-map"></svg>
+</div>
+
+<div id="header">
+  <div id="title-block">
+    <h1>Governance Ecologies</h1>
+    <div class="subtitle">A cartography of collective decision-making</div>
+  </div>
+  <div id="active-count">
+    <div class="num" id="count-num">0</div>
+    active societies
+  </div>
+</div>
+
+<div id="fiction-banner">⬡ Speculative Mode — Fictional Governance Ecologies ⬡</div>
+
+<div id="tooltip">
+  <div id="tooltip-inner">
+    <span class="tt-close" id="tt-close">×</span>
+    <div class="tt-name" id="tt-name"></div>
+    <div class="tt-time" id="tt-time"></div>
+    <div class="tt-geo" id="tt-geo"></div>
+    <div class="tt-label">Institutions</div>
+    <div class="tt-body" id="tt-inst"></div>
+    <div class="tt-label">Mechanisms</div>
+    <div class="tt-body" id="tt-mech"></div>
+    <div class="tt-size" id="tt-size"></div>
+  </div>
+</div>
+
+<div id="legend">
+  <div class="legend-item">
+    <div class="legend-swatch" style="background: #c9a84c;"></div>
+    Historical society
+  </div>
+  <div class="legend-item" id="legend-fiction" style="display:none;">
+    <div class="legend-swatch" style="background: #5a9ae0;"></div>
+    Fictional society
+  </div>
+</div>
+
+<div id="timeline-panel">
+  <div id="year-display">4100 BC<span class="era">Bronze Age</span></div>
+  <div id="slider-row">
+    <button id="play-btn">▶</button>
+    <input type="range" id="timeline-slider" min="-4100" max="2023" value="-4100" step="10">
+    <div id="speed-control">
+      <button data-speed="1" class="active-speed">1×</button>
+      <button data-speed="3">3×</button>
+      <button data-speed="8">8×</button>
+    </div>
+  </div>
+  <div id="bottom-controls">
+    <div id="epoch-markers">
+      <span class="epoch-mark" data-year="-4100">4100 BC</span>
+      <span class="epoch-mark" data-year="-3000">Bronze Age</span>
+      <span class="epoch-mark" data-year="-500">Classical</span>
+      <span class="epoch-mark" data-year="500">Medieval</span>
+      <span class="epoch-mark" data-year="1500">Early Modern</span>
+      <span class="epoch-mark" data-year="1900">Modern</span>
+    </div>
+    <button id="fiction-toggle">⬡ Enter Fictional Worlds</button>
+  </div>
+</div>
+
+<script>
+// ─── DATA ───
+const SOCIETIES = [{"id":0,"name":"Aedui (Celtic Oppida)","institutions":"Senatus, Elected magistrates, Assemblies","mechanisms":"Election, Council, Assembly, Magistrate, Balance of power","geography":"Europe, North","timeSpan":"2nd–1st century BC","start":-200,"end":0,"size":"100,001 – 1 million","lat":52.9,"lng":10.72},{"id":1,"name":"Ajie","institutions":"Ukai, Council of Elders","mechanisms":"Chieftainship, Gerontocracy, Consensus, Matrilineality","geography":"Oceania, New Caledonia","timeSpan":"18th–mid 19th century AD","start":1700,"end":1850,"size":"1,001 – 10,000","lat":-23.38,"lng":166.3},{"id":2,"name":"Akha","institutions":"Council of Elders, Village Founder-Leader, Shaman, Blacksmith","mechanisms":"First among equals, Meritocracy, Checks and balances, Dreaming","geography":"Asia, Southeast","timeSpan":"20th century – Present","start":1900,"end":2023,"size":"10,001 – 100,000","lat":13.08,"lng":104.28},{"id":3,"name":"Amalfi","institutions":"Prefetturii, Sedile di congrega, Comizi","mechanisms":"Election, Constitution, Rule of Law, Deliberation","geography":"Europe, West","timeSpan":"4th–12th century AD","start":300,"end":1200,"size":"10,001 – 100,000","lat":48.24,"lng":1.56},{"id":4,"name":"Arab nomads","institutions":"Shaykh, Shura","mechanisms":"Consensus, Consultation, Gathering","geography":"Asia, Middle East","timeSpan":"1st–7th century AD","start":0,"end":700,"size":"Unknown","lat":28.42,"lng":44.22},{"id":5,"name":"Ashanti","institutions":"Asante Hene, Queen Mother, Kotoko council","mechanisms":"Consultation, Heredity, Female participation, Confederacy","geography":"Africa","timeSpan":"17th–18th century AD","start":1600,"end":1800,"size":"Unknown","lat":10.96,"lng":17.06},{"id":6,"name":"Assur","institutions":"King, Alum, Limmum, City hall","mechanisms":"Assembly, Constitution, Voting, Bureaucracy","geography":"Asia, Southwest, Anatolia","timeSpan":"19th century BC","start":-1920,"end":-1800,"size":"1,001 – 10,000","lat":41.1,"lng":35.96},{"id":7,"name":"Athens (Classical)","institutions":"Boule, Areopagus, Ekklesia, People's courts","mechanisms":"Election, Lottery, Ostracism, Deliberation, Jury, Secret ballot","geography":"Europe, South","timeSpan":"508–322 BC","start":-508,"end":-322,"size":"100,001 – 1 million","lat":38.98,"lng":17.16},{"id":8,"name":"Aztec City-States","institutions":"Tlatoani, Council of high nobles","mechanisms":"Heredity, Meritocracy, Council","geography":"North America, Central America","timeSpan":"12th–16th century AD","start":1100,"end":1600,"size":"100,001 – 1 million","lat":15.42,"lng":-92.0},{"id":9,"name":"Babylonia","institutions":"Governor, Council of Elders, Assembly","mechanisms":"Checks and balances, Consent, Mandate","geography":"Asia, Middle East, Mesopotamia","timeSpan":"9th–7th century BC","start":-900,"end":-600,"size":"10,001 – 100,000","lat":33.0,"lng":44.54},{"id":10,"name":"Carthage","institutions":"Rab kohanim, Council of Elders, Suffetes","mechanisms":"Tribunal, Ostracism, Assembly, Election","geography":"Africa, North","timeSpan":"4th–2nd century BC","start":-400,"end":-100,"size":"100,001 – 1 million","lat":29.0,"lng":12.58},{"id":11,"name":"Central African communities","institutions":"Big man, Council, Ngongo munene","mechanisms":"First among equals, Consent, Matrilineality, Meritocracy","geography":"Africa, Central","timeSpan":"10th–15th century AD","start":900,"end":1500,"size":"10,001 – 100,000","lat":-1.46,"lng":20.02},{"id":12,"name":"China (Spring and Autumn)","institutions":"Zhou King, Ba, Guo Ren Assembly","mechanisms":"Consultation, Heredity, Consensus, Alliance","geography":"Asia, China","timeSpan":"771–221 BC","start":-771,"end":-221,"size":"+10 million","lat":33.32,"lng":107.7},{"id":13,"name":"Chiricahua","institutions":"Nanta, Head of households, Gathering","mechanisms":"First among equals, Meritocracy, Deliberation","geography":"North America","timeSpan":"19th century","start":1800,"end":1900,"size":"1,001 – 10,000","lat":43.74,"lng":-100.12},{"id":14,"name":"Circassians","institutions":"Council of Matriarchs","mechanisms":"Gerontocracy, Matriarchy, Female participation","geography":"Europe, East","timeSpan":"12th–8th century BC","start":-1200,"end":-700,"size":"Unknown","lat":52.4,"lng":32.82},{"id":15,"name":"Cologne","institutions":"Rentmeister, City council, Rentkammern","mechanisms":"Co-optation, Term limits, Council, Magistrate","geography":"Europe, West","timeSpan":"13th–14th century AD","start":1200,"end":1400,"size":"10,001 – 100,000","lat":45.36,"lng":0.06},{"id":16,"name":"Comanche","institutions":"Civil chief, Peace Chief, Herald, Council of warriors","mechanisms":"Meritocracy, Unanimity, Deliberation, Female participation","geography":"North America","timeSpan":"19th century","start":1800,"end":1900,"size":"10,001 – 100,000","lat":42.96,"lng":-99.76},{"id":17,"name":"Communes (Medieval Europe)","institutions":"King, Assembly","mechanisms":"Consultation, Tribunal, Deliberation, Jury, Oath","geography":"Europe, West","timeSpan":"10th–13th century AD","start":900,"end":1200,"size":"10,001 – 100,000","lat":45.42,"lng":1.44},{"id":18,"name":"Dutch Republic","institutions":"Vroedschap, Stadholder, States-General","mechanisms":"Confederacy, Representation, Majority voting","geography":"Europe, North","timeSpan":"16th–18th century AD","start":1500,"end":1800,"size":"10,001 – 100,000","lat":56.74,"lng":12.64},{"id":19,"name":"Ebla","institutions":"En (malkum), Lugal, Notables","mechanisms":"Consultation, Heredity, Gerontocracy","geography":"Asia, Middle East","timeSpan":"24th century BC","start":-2400,"end":-2300,"size":"10,001 – 100,000","lat":28.42,"lng":47.76},{"id":20,"name":"Egypt","institutions":"Pharaoh, Vizier, Overseers, Courts","mechanisms":"Petition, Divine right, Bureaucracy, Tribunal","geography":"Africa, North","timeSpan":"27th–11th century BC","start":-2700,"end":-1000,"size":"1–10 million","lat":32.54,"lng":7.36},{"id":21,"name":"England (Anglo Saxon)","institutions":"Witan, Shire reeve, Gemot, King","mechanisms":"Jury, Consent, Tribunal, Assembly","geography":"Europe, West","timeSpan":"5th–11th century AD","start":400,"end":1100,"size":"1–10 million","lat":49.26,"lng":4.32},{"id":22,"name":"G/wi","institutions":"Band","mechanisms":"Deliberation, Consensus, Exit, Arbitration","geography":"Africa, South, Botswana","timeSpan":"20th century – Present","start":1900,"end":2000,"size":"1,001 – 10,000","lat":-19.3,"lng":22.44},{"id":23,"name":"Genoa (doge)","institutions":"Doge, Council, San Giorgio","mechanisms":"Co-optation, Term limits, Election","geography":"Europe, Italy","timeSpan":"14th–16th century AD","start":1300,"end":1600,"size":"10,001 – 100,000","lat":42.34,"lng":12.12},{"id":24,"name":"Genoa (podestà)","institutions":"Podestà, Council of Rectors","mechanisms":"Consul, Remunerated position, Term limits","geography":"Europe, Italy","timeSpan":"11th–13th century AD","start":1000,"end":1300,"size":"10,001 – 100,000","lat":42.94,"lng":9.72},{"id":25,"name":"Gilbertese","institutions":"Chief, Maneaba Council, Unimane","mechanisms":"Gerontocracy, Checks and balances, Consensus","geography":"Oceania, Kiribati","timeSpan":"15th–19th century AD","start":1400,"end":1900,"size":"10,001 – 100,000","lat":0.78,"lng":171.68},{"id":26,"name":"Gilyak (Nivkh)","institutions":"Yz, Council officials","mechanisms":"Deliberation, Meritocracy, Mediation, Consensus","geography":"Asia, East","timeSpan":"17th–18th century AD","start":1600,"end":1800,"size":"1,001 – 10,000","lat":35.48,"lng":122.84},{"id":27,"name":"Greek democracies","institutions":"Assembly, Council, Courts, Magistrates","mechanisms":"Lottery, Election, Term limits, Scrutiny, Deliberation","geography":"Europe, South, Greece","timeSpan":"480–27 BC","start":-480,"end":-27,"size":"10,001 – 100,000","lat":36.08,"lng":26.32},{"id":28,"name":"Greek oligarchies","institutions":"Assembly, Council, Courts, Magistrates","mechanisms":"Delegation, Property requirement, Ratification","geography":"Europe, South, Greece","timeSpan":"480–27 BC","start":-480,"end":-27,"size":"10,001 – 100,000","lat":39.86,"lng":26.14},{"id":29,"name":"Haudenosaunee (Iroquois)","institutions":"Clan houses, Women's council, Grand council, Sachem","mechanisms":"Matriarchy, Consensus, Constitution, Confederacy","geography":"North America","timeSpan":"12th–18th century AD","start":1100,"end":1800,"size":"10,001 – 100,000","lat":42.24,"lng":-97.84},{"id":30,"name":"Hausa City-States","institutions":"Council of State, Sarki, Aristocratic Offices","mechanisms":"Heredity, Patronage, Checks and balances, Female participation","geography":"Africa, West, Nigeria","timeSpan":"1450–1804 AD","start":1450,"end":1804,"size":"10,001 – 100,000","lat":9.42,"lng":9.64},{"id":31,"name":"Hidatsa","institutions":"War chief, Peace Chief, Council of Elders","mechanisms":"Gerontocracy, Consensus, Unanimity, Police","geography":"North America","timeSpan":"18th–mid 19th century","start":1700,"end":1850,"size":"1,001 – 10,000","lat":42.96,"lng":-100.66},{"id":32,"name":"Hmong villages","institutions":"Village chief, Village shaman, Gatherings","mechanisms":"Dreaming, Deliberation, Meritocracy, Female participation","geography":"Asia, Southeast","timeSpan":"20th century – present","start":1900,"end":2023,"size":"Unknown","lat":12.06,"lng":103.5},{"id":33,"name":"Huichol","institutions":"Kawiteru, Council of elders, Gobernador","mechanisms":"Gerontocracy, Consensus, Election, Term limits","geography":"North America, Central America","timeSpan":"19th century","start":1800,"end":1900,"size":"1,001 – 10,000","lat":16.26,"lng":-92.96},{"id":34,"name":"Iceland","institutions":"Goði, Thing, Allthing, Lawspeaker","mechanisms":"Assembly, Tribunal, Supermajority, Election, Deliberation","geography":"Europe, North","timeSpan":"930–1262 AD","start":930,"end":1262,"size":"10,001 – 100,000","lat":52.24,"lng":10.72},{"id":35,"name":"Igbo People","institutions":"Omu, Obi, Awo, Women's societies","mechanisms":"Dual-sex system, Matriarchy, Consensus, Checks and balances","geography":"Africa, West, Nigeria","timeSpan":"900–1560 AD","start":900,"end":1560,"size":"1–10 million","lat":8.8,"lng":4.22},{"id":36,"name":"Ijo of the Eastern Niger Delta","institutions":"Amanyanabo, Assembly of House Heads","mechanisms":"Assembly, Heredity, Meritocracy","geography":"Africa, West, Niger Delta","timeSpan":"15th–19th century AD","start":1400,"end":1900,"size":"10,001 – 100,000","lat":5.48,"lng":4.22},{"id":37,"name":"HRE Free Towns","institutions":"Stadtrat, Bürgermeister, Ratsherren, Guilds","mechanisms":"Magistrate, Council","geography":"Europe, West","timeSpan":"13th–18th century AD","start":1200,"end":1800,"size":"1,001 – 10,000","lat":47.94,"lng":4.74},{"id":38,"name":"Indian Republics (Oligarchy)","institutions":"Sabhā","mechanisms":"Council, Meritocracy, Property requirement, Gerontocracy","geography":"Asia, India (northeast)","timeSpan":"1500–500 BC","start":-1500,"end":-500,"size":"10,001 – 100,000","lat":24.68,"lng":95.88},{"id":39,"name":"Indian Republics (Assembly)","institutions":"Rajan, Samiti","mechanisms":"Assembly, Representation, Committee","geography":"Asia, India (northeast)","timeSpan":"1500–500 BC","start":-1500,"end":-500,"size":"10,001 – 100,000","lat":25.7,"lng":95.76},{"id":40,"name":"Indian Republics (C+A)","institutions":"Samiti, Sabhā","mechanisms":"Council, Assembly, Gerontocracy, Representation","geography":"Asia, India (northeast)","timeSpan":"1500–500 BC","start":-1500,"end":-500,"size":"10,001 – 100,000","lat":24.38,"lng":93.0},{"id":41,"name":"Ingalik [Deg Xit'an]","institutions":"Village council, Leader, Shaman, Headman","mechanisms":"Tribunal, Gerontocracy, Graduated sanctions, Female participation","geography":"North America, Alaska","timeSpan":"19th century AD","start":1800,"end":1900,"size":"100 – 1,000","lat":64.12,"lng":-153.72},{"id":42,"name":"Japan (Early Modern)","institutions":"Shōgun, Daimyō, Village Council, Emperor","mechanisms":"Consensus, Election, Lottery, Delegation, Heredity","geography":"Asia, Japan","timeSpan":"17th–18th century AD","start":1600,"end":1800,"size":"20–30 million","lat":33.06,"lng":137.16},{"id":43,"name":"Kachin gumlao","institutions":"Mung, Council of Elders, Bawmung","mechanisms":"Checks and balances, Tribunal, Gerontocracy","geography":"Asia, Southeast","timeSpan":"19th century","start":1800,"end":1900,"size":"Unknown","lat":12.72,"lng":106.44},{"id":44,"name":"Khasi","institutions":"Mother, Durbar councils, Syiem","mechanisms":"Matriarchy, Consensus, Matrilineality, Delegation","geography":"Asia, North-eastern India","timeSpan":"19th century","start":1800,"end":1900,"size":"1–10 million","lat":25.74,"lng":93.7},{"id":45,"name":"Kung San (Ju/'hoansi)","institutions":"Hxaro, Headman, Kgotla","mechanisms":"First among equals, Deliberation, Mediation, Exit, Mockery","geography":"Africa South","timeSpan":"20th century – Present","start":1900,"end":2023,"size":"1,001 – 10,000","lat":-29.98,"lng":24.6},{"id":46,"name":"Kutenai","institutions":"Chief, Indian Council, Wise men","mechanisms":"Meritocracy, Gerontocracy, Heredity, Deliberation","geography":"North America, Canada","timeSpan":"18th–19th century AD","start":1700,"end":1900,"size":"100 – 1,000","lat":56.38,"lng":-102.12},{"id":47,"name":"Latium","institutions":"Magistracies, Dictator, Senate, Popular Assembly","mechanisms":"Assembly, Term limits, Election, Enfranchisement","geography":"Europe, South, Italy","timeSpan":"6th–4th century BC","start":-600,"end":-300,"size":"1,001 – 10,000","lat":40.8,"lng":12.04},{"id":48,"name":"M'zab","institutions":"Ra'Is, Jama'a, Azzaba, Union Council","mechanisms":"Council, Representation, Election, Police","geography":"Africa, North, Algeria","timeSpan":"11th–19th century AD","start":1000,"end":1900,"size":"10,001 – 100,000","lat":25.24,"lng":-0.7},{"id":49,"name":"Makah","institutions":"Tribal Council","mechanisms":"Gerontocracy, Public meetings, Graduated sanctions, Female participation","geography":"North America","timeSpan":"18th–19th century AD","start":1700,"end":1900,"size":"100 – 1,000","lat":42.9,"lng":-99.28},{"id":50,"name":"Māori","institutions":"Akiri, Rangatira, Rūnanga, Kaumātua","mechanisms":"Heredity, Consensus, Public meetings, Deliberation","geography":"Oceania, New Zealand","timeSpan":"18th–19th century AD","start":1700,"end":1900,"size":"10,001 – 100,000","lat":-38.66,"lng":176.76},{"id":51,"name":"Mari","institutions":"Šapitum, tribal elders, King, Puhrum","mechanisms":"Consent, Assembly, Heredity, Meritocracy","geography":"Asia, Middle East","timeSpan":"18th century BC","start":-1800,"end":-1760,"size":"10,001 – 100,000","lat":28.3,"lng":42.12},{"id":52,"name":"Marquesans","institutions":"Haka'iki, Chief's council, Toa","mechanisms":"Heredity, Meritocracy, Deliberation, Police","geography":"Oceania, eastern Polynesia","timeSpan":"19th century AD","start":1800,"end":1900,"size":"10,001 – 100,000","lat":-15.68,"lng":-147.02},{"id":53,"name":"Masai","institutions":"Enkigwana, Spokesman","mechanisms":"Gerontocracy, Age boundaries, Election","geography":"Africa","timeSpan":"16th–17th century AD","start":1500,"end":1700,"size":"Unknown","lat":9.7,"lng":22.52},{"id":54,"name":"Mi'kmaq","institutions":"Sagamore, Grand Council, District councils","mechanisms":"Mediation, Consensus, Heredity, Confederacy","geography":"North America, Canada","timeSpan":"16th–20th century","start":1500,"end":2000,"size":"1,001 – 10,000","lat":54.28,"lng":-107.22},{"id":55,"name":"Minangkabau","institutions":"Nagari, Panghulu, Adat","mechanisms":"Constitution, Matriarchy, Consensus, Majority voting, Deliberation","geography":"Asia, Southeast","timeSpan":"19th century AD","start":1800,"end":1900,"size":"33,000","lat":15.42,"lng":106.56},{"id":56,"name":"Mixtec City-States","institutions":"Council of four, king or queen, Nobles","mechanisms":"Council, Heredity, Blood relations","geography":"North America, Central America","timeSpan":"900–1521 AD","start":900,"end":1521,"size":"100,001 – 1 million","lat":16.8,"lng":-94.76},{"id":57,"name":"Mohave","institutions":"Informal Council, Kwaxot, War Chiefs","mechanisms":"Gerontocracy, Mockery, Dreaming, Female participation","geography":"North America","timeSpan":"18th–19th century AD","start":1700,"end":1900,"size":"1,001 – 10,000","lat":39.96,"lng":-101.68},{"id":58,"name":"Mongol Nomads","institutions":"Kurultai, Khan, Tribal Council, Shaman","mechanisms":"Assembly, Meritocracy, Election, Balance of power","geography":"Asia, Central","timeSpan":"10th–13th century AD","start":900,"end":1300,"size":"+10 million","lat":44.82,"lng":66.02},{"id":59,"name":"Mosuo","institutions":"Dabu, Village Council","mechanisms":"Matrilineality, Matriarchy, First among equals, Arbitration","geography":"Asia, Southwestern China","timeSpan":"20th century – present","start":1900,"end":2023,"size":"10,001 – 100,000","lat":25.1,"lng":99.48},{"id":60,"name":"Nama","institutions":"Gao-aob, Raad, Mass meeting","mechanisms":"Figurehead king, Consultation, Tribunal, Election","geography":"Africa","timeSpan":"19th century AD","start":1800,"end":1900,"size":"1,001 – 10,000","lat":10.3,"lng":20.78},{"id":61,"name":"Nambikuara","institutions":"Uilikande, Band","mechanisms":"First among equals, Consent, Meritocracy, Reputational risk","geography":"South America, Brazil","timeSpan":"20th century – present","start":1900,"end":2000,"size":"1,001 – 10,000","lat":-11.14,"lng":-53.74},{"id":62,"name":"Natchez people","institutions":"Great Sun, War Council","mechanisms":"Divine right, Matrilineality, Capital punishment, Self-help","geography":"North America, Louisiana","timeSpan":"18th century AD","start":1700,"end":1800,"size":"1,001 – 10,000","lat":31.0,"lng":-93.8},{"id":63,"name":"Nebelivka","institutions":"Assembly Houses","mechanisms":"Assembly, Public meetings","geography":"Europe, East","timeSpan":"4100–3300 BC","start":-4100,"end":-3300,"size":"10,001 – 100,000","lat":50.24,"lng":28.02},{"id":64,"name":"Negara Ubud","institutions":"Banjar, Subak, Pemaksan","mechanisms":"Constitution, Election, Consensus, Assembly","geography":"Asia, Southeast, Bali","timeSpan":"19th century AD","start":1800,"end":1900,"size":"Unknown","lat":-9.38,"lng":114.08},{"id":65,"name":"Nicobarese","institutions":"Kinem ma, Village Council, Island Council","mechanisms":"Gerontocracy, Mediation, Arbitration, Tribunal","geography":"Asia, South","timeSpan":"17th–early 20th century AD","start":1600,"end":1950,"size":"1,001 – 10,000","lat":19.56,"lng":77.7},{"id":66,"name":"Nlaka'pamux","institutions":"Informal Councils, War-chief, Orators","mechanisms":"First among equals, Election, Deliberation, Consent","geography":"North America","timeSpan":"18th–19th century AD","start":1700,"end":1900,"size":"1,001 – 10,000","lat":40.74,"lng":-97.48},{"id":67,"name":"Oaxaca","institutions":"Assembly, Cargos, Topile, Mayors","mechanisms":"Assembly, Election, Deliberation, Vote by show of hands, Mediation","geography":"North America, Central America, Mexico","timeSpan":"20th century – present","start":1900,"end":2000,"size":"100,001 – 1 million","lat":21.56,"lng":-102.78},{"id":68,"name":"Omaha","institutions":"Council of Seven, Sacred pipe keepers","mechanisms":"Meritocracy, Induction rite, Unanimity, Election, Police","geography":"North America","timeSpan":"18th–19th century AD","start":1700,"end":1880,"size":"1,001 – 10,000","lat":43.32,"lng":-97.96},{"id":69,"name":"Pashtuns","institutions":"Pukhtunwali, Jirga, Malik, Lashkar","mechanisms":"First among equals, Constitution, Self-help, Public meetings","geography":"Asia, India","timeSpan":"20th century","start":1900,"end":2023,"size":"+10 million","lat":19.78,"lng":77.58},{"id":70,"name":"Pawnee","institutions":"Hereditary Chief, Elected chief, Braves","mechanisms":"Heredity, Meritocracy, Police, Consensus, Confederacy","geography":"North America","timeSpan":"late 18th–mid 19th century","start":1750,"end":1850,"size":"10,001 – 100,000","lat":41.88,"lng":-98.5},{"id":71,"name":"Phoenicia","institutions":"Council, King, Assemblies","mechanisms":"Consultation, Deliberation","geography":"Asia, Middle East","timeSpan":"1550–300 BC","start":-1550,"end":-300,"size":"100,001 – 1 million","lat":28.3,"lng":43.44},{"id":72,"name":"Pisa","institutions":"Consuls, Sapientes, Colloquium","mechanisms":"Public meetings, Council, Assembly, Ratification","geography":"Europe, South, Italy","timeSpan":"1081–1406 AD","start":1081,"end":1406,"size":"10,001 – 100,000","lat":42.18,"lng":15.94},{"id":73,"name":"Pomo","institutions":"Council, Head Captain, Captains, Ceremonial Officials","mechanisms":"Election, Heredity, Dual-sex system, Meritocracy","geography":"North America","timeSpan":"18th–19th century AD","start":1700,"end":1900,"size":"1,001 – 10,000","lat":43.68,"lng":-98.56},{"id":74,"name":"Rome (Republic)","institutions":"Tribunes, Senate, Consuls, Comitia Centuriata","mechanisms":"Election, Veto, Checks and balances, Enfranchisement","geography":"Europe, South, Italy","timeSpan":"510–27 BC","start":-510,"end":-27,"size":"1–10 million","lat":41.82,"lng":15.46},{"id":75,"name":"Russian Communes","institutions":"Communal Assembly (skhod), Officials, Clerk","mechanisms":"Assembly, Gerontocracy, Majority voting, Election","geography":"Europe, East","timeSpan":"16th–19th century AD","start":1500,"end":1900,"size":"1–10 million","lat":52.22,"lng":31.62},{"id":76,"name":"Samoans","institutions":"King, Matai, Fono","mechanisms":"Figurehead king, Heredity, Consensus, Confederacy","geography":"Oceania, Samoa","timeSpan":"19th century AD","start":1800,"end":1900,"size":"10,001 – 100,000","lat":-11.42,"lng":-175.0},{"id":77,"name":"Siena","institutions":"Nine Governors, Council of the Bell, Podestà","mechanisms":"Election, Council, Term limits, Committee","geography":"Europe, Italy","timeSpan":"1287–1355 AD","start":1300,"end":1400,"size":"10,001 – 100,000","lat":45.16,"lng":12.84},{"id":78,"name":"Sippar","institutions":"Karum, Court, Elders, Judges","mechanisms":"Assembly, Tribunal, Appeal, Divine right, Term limits","geography":"Asia, Middle East","timeSpan":"19th–16th century BC","start":-1894,"end":-1595,"size":"10,001 – 100,000","lat":27.04,"lng":46.26},{"id":79,"name":"Somali","institutions":"Islaan, Shir, Boqor, Tribal Council","mechanisms":"Divine right, Mediation, Consultation, Confederacy","geography":"Africa","timeSpan":"13th–19th century AD","start":1200,"end":1850,"size":"100,001 – 1 million","lat":8.74,"lng":21.14},{"id":80,"name":"Switzerland","institutions":"Confederate congress, Cantonal assemblies","mechanisms":"Confederacy, Assembly, Unanimity, Representation, Election","geography":"Europe, West","timeSpan":"14th–18th century AD","start":1300,"end":1800,"size":"1,001 – 10,000","lat":45.12,"lng":4.02},{"id":81,"name":"Tai Muang","institutions":"Chao, Muang","mechanisms":"Gathering, Exit, Chieftainship","geography":"Asia, Southeast","timeSpan":"13th–16th century AD","start":1200,"end":1600,"size":"10,001 – 100,000","lat":14.64,"lng":107.16},{"id":82,"name":"Tehuelche","institutions":"Gownok, Collection of chiefs","mechanisms":"Meritocracy, Popularity, Heredity, Negotiation","geography":"South America, Patagonia","timeSpan":"18th–19th century AD","start":1700,"end":1900,"size":"1,001 – 10,000","lat":-48.0,"lng":-69.16},{"id":83,"name":"Thonga (Tsonga)","institutions":"Numzane, Chief, Royal Court","mechanisms":"Consultation, Deliberation, Gerontocracy, Representation","geography":"Africa","timeSpan":"16th–18th century AD","start":1500,"end":1800,"size":"1,001 – 10,000","lat":9.58,"lng":18.62},{"id":84,"name":"Tlaxcala","institutions":"Council, Teuctli","mechanisms":"Meritocracy, Deliberation, Consensus, Voting, Tribunal","geography":"North America, Central America","timeSpan":"12th–16th century AD","start":1100,"end":1600,"size":"100,001 – 1 million","lat":19.92,"lng":-90.14},{"id":85,"name":"Toda","institutions":"Noim, Clan Council, Village Council, Monegar","mechanisms":"Gerontocracy, Consensus, Deliberation, Mediation","geography":"Asia, South","timeSpan":"19th century AD","start":1800,"end":1900,"size":"100 – 1,000","lat":20.1,"lng":75.42},{"id":86,"name":"Tupinambá","institutions":"Council of the Chiefs, Pajé","mechanisms":"Gerontocracy, Public meetings, Reputational risk","geography":"South America, Brazil","timeSpan":"16th century AD","start":1500,"end":1600,"size":"100,001 – 1 million","lat":-12.82,"lng":-54.16},{"id":87,"name":"Twana","institutions":"Longhouse leader, Council of elders, District chiefs","mechanisms":"Gerontocracy, Unanimity, Heredity, Female participation","geography":"North America","timeSpan":"19th century","start":1800,"end":1900,"size":"100 – 1,000","lat":40.32,"lng":-102.34},{"id":88,"name":"Venice","institutions":"Great Council, Doge, Grand Assembly","mechanisms":"Election, Monitoring, Lottery, Balance of power, Scrutiny","geography":"Europe, South, Italy","timeSpan":"11th–14th century AD","start":1000,"end":1400,"size":"10,001 – 100,000","lat":41.88,"lng":15.76},{"id":89,"name":"Wendat (Huron)","institutions":"Longhouse women's council, Confederacy council","mechanisms":"Matriarchy, Unanimity, Meritocracy, Confederacy, Veto","geography":"North America","timeSpan":"16th century AD","start":1500,"end":1600,"size":"20,000–30,000","lat":40.32,"lng":-101.68},{"id":90,"name":"Yanomamö","institutions":"Big Man, Gathering of adult males","mechanisms":"Meritocracy, Term limits, Consensus, Voting","geography":"South America, Venezuela/Brazil","timeSpan":"17th–20th century AD","start":1650,"end":2000,"size":"10,001 – 100,000","lat":0.66,"lng":-62.2}];
+
+const FICTIONAL = [
+  {id:"f1",name:"Ursula K. Le Guin's Anarres",institutions:"Syndicates of Initiative, PDC (Production & Distribution Coordination), Divlab",mechanisms:"Voluntary association, Rotation, Consensus, No property, No government, Social pressure, Mutual aid",geography:"Fictional — Tau Ceti system",timeSpan:"Continuous (The Dispossessed, 1974)",start:-4100,end:2023,size:"~20 million",lat:32,lng:-10,source:"The Dispossessed"},
+  {id:"f2",name:"Octavia Butler's Earthseed",institutions:"Gathering, Shaper, Community Council, Acorn",mechanisms:"Consensus, Shared labor, Adaptive theology, Egalitarian, Literacy requirement, Mutual aid",geography:"Fictional — California / Alpha Centauri",timeSpan:"Continuous (Parable of the Sower, 1993)",start:-4100,end:2023,size:"50–500 initially",lat:20,lng:-130,source:"Parable of the Sower / Parable of the Talents"},
+  {id:"f3",name:"Iain M. Banks's The Culture",institutions:"Minds (AI), Hub Minds, Special Circumstances, Contact",mechanisms:"Post-scarcity anarchism, AI-human co-governance, Voluntary association, No currency, Direct vote, Referendum",geography:"Fictional — pan-galactic",timeSpan:"Continuous (Culture series, 1987–2012)",start:-4100,end:2023,size:"~30 trillion",lat:60,lng:90,source:"Consider Phlebas / The Player of Games / etc."},
+  {id:"f4",name:"Tolkien's Shire",institutions:"Mayor of Michel Delving, Shirriffs, Thain, Master of Buckland, Free Fair",mechanisms:"Election (7-year terms), Minimal governance, Customary law, Consent, Hobbit-sense, Gathering, Voluntary",geography:"Fictional — Middle-earth",timeSpan:"Continuous",start:-4100,end:2023,size:"~10,000–50,000",lat:50,lng:-40,source:"The Lord of the Rings"},
+  {id:"f5",name:"Arakis Fremen Sietch",institutions:"Naib, Sayyadina, Council of Elders, Water Discipline, Reverend Mother",mechanisms:"Meritocracy, Challenge combat, Water-sharing covenant, Consensus, Heredity (spiritual), Female shamanic authority",geography:"Fictional — Arrakis",timeSpan:"Continuous (Dune, 1965)",start:-4100,end:2023,size:"~10,000 per sietch",lat:-20,lng:55,source:"Dune"},
+  {id:"f6",name:"Wakanda (Golden City)",institutions:"King / Black Panther, Tribal Council, Dora Milaje, Jabari elders, River Tribe, Mining Tribe",mechanisms:"Heredity + Challenge combat, Multi-tribal council, Consent, Isolationism, Vibranium stewardship, Female military authority",geography:"Fictional — East Africa",timeSpan:"Continuous",start:-4100,end:2023,size:"~6 million",lat:0,lng:40,source:"Marvel Comics / MCU"},
+  {id:"f7",name:"Becky Chambers's Exodus Fleet",institutions:"Fleet Council, Individual ship councils, Archives, GC Forum",mechanisms:"Consensus, Rotation, Resource sharing, No currency, Referendum, Exit rights, Hospitality law",geography:"Fictional — interstellar nomadic",timeSpan:"Continuous (Wayfarers, 2014–2021)",start:-4100,end:2023,size:"~millions across fleet",lat:-40,lng:160,source:"The Long Way to a Small, Angry Planet"},
+  {id:"f8",name:"N.K. Jemisin's Yumenes / Comm",institutions:"Fulcrum, Guardians, Leadership Council (Comm), Use-castes",mechanisms:"Caste system, Apprenticeship, Seasonal cooperation, Mutual survival pacts, Stone lore, Community self-governance",geography:"Fictional — The Stillness",timeSpan:"Continuous (Broken Earth, 2015–2017)",start:-4100,end:2023,size:"Varies by comm (50–500,000)",lat:10,lng:-170,source:"The Fifth Season / The Obelisk Gate / The Stone Sky"},
+  {id:"f9",name:"Samuel R. Delany's Bellona",institutions:"None (collapsed governance), Scorpions gangs, Nests, Calkins household",mechanisms:"Anarchy, Voluntary association, Reputation, Gift economy, Exit, Artistic legitimation",geography:"Fictional — Midwestern US",timeSpan:"Continuous (Dhalgren, 1975)",start:-4100,end:2023,size:"~1,000 (fluctuating)",lat:38,lng:-60,source:"Dhalgren"},
+  {id:"f10",name:"Kim Stanley Robinson's Mars Coöp",institutions:"Global Environmental Court, Tent Towns, Coöps, Dorsa Brevia constitution",mechanisms:"Swiss-model confederation, Eco-economics, Common stewardship, Scientific council, Direct democracy, Areophany",geography:"Fictional — Mars",timeSpan:"Continuous (Mars Trilogy, 1992–1996)",start:-4100,end:2023,size:"~1–10 million (growing)",lat:-55,lng:-120,source:"Red Mars / Green Mars / Blue Mars"}
+];
+
+// ─── MAP SETUP ───
+const width = window.innerWidth;
+const height = window.innerHeight;
+
+const svg = d3.select('#world-map')
+  .attr('width', width)
+  .attr('height', height);
+
+const projection = d3.geoNaturalEarth1()
+  .scale(width / 5.8)
+  .translate([width / 2, height / 2 + 20]);
+
+const path = d3.geoPath().projection(projection);
+
+const g = svg.append('g');
+
+// Sphere
+g.append('path')
+  .datum({type: 'Sphere'})
+  .attr('class', 'sphere')
+  .attr('d', path);
+
+// Graticule
+g.append('path')
+  .datum(d3.geoGraticule()())
+  .attr('class', 'graticule')
+  .attr('d', path);
+
+// Load world map
+const WORLD_URL = 'https://cdn.jsdelivr.net/npm/world-atlas@2/countries-110m.json';
+
+// Fallback: draw a simplified world using the graticule outline
+function drawSimplifiedWorld() {
+  // We'll just show graticule + dots since we can't fetch
+  initDots();
+}
+
+// Try to fetch world data
+fetch(WORLD_URL)
+  .then(r => r.json())
+  .then(world => {
+    const countries = topojson.feature(world, world.objects.countries);
+    g.selectAll('.land')
+      .data(countries.features)
+      .enter().append('path')
+      .attr('class', 'land')
+      .attr('d', path);
+    initDots();
+  })
+  .catch(() => drawSimplifiedWorld());
+
+// ─── STATE ───
+let currentYear = -4100;
+let playing = false;
+let playSpeed = 1;
+let showFictional = false;
+let animFrame = null;
+let selectedDot = null;
+
+function formatYear(y) {
+  if (y < 0) return Math.abs(y) + ' BC';
+  if (y === 0) return '1 AD';
+  return y + ' AD';
+}
+
+function getEra(y) {
+  if (y < -3000) return 'Early Bronze Age';
+  if (y < -1200) return 'Bronze Age';
+  if (y < -500) return 'Iron Age';
+  if (y < 0) return 'Classical Antiquity';
+  if (y < 500) return 'Late Antiquity';
+  if (y < 1000) return 'Early Medieval';
+  if (y < 1400) return 'High Medieval';
+  if (y < 1600) return 'Early Modern';
+  if (y < 1800) return 'Age of Revolutions';
+  if (y < 1945) return 'Modern Era';
+  return 'Contemporary';
+}
+
+// ─── DOTS ───
+function initDots() {
+  const dotsGroup = g.append('g').attr('id', 'dots-group');
+
+  // Historical dots
+  SOCIETIES.forEach(s => {
+    const [x, y] = projection([s.lng, s.lat]) || [0, 0];
+    dotsGroup.append('circle')
+      .attr('class', 'society-dot historical')
+      .attr('cx', x)
+      .attr('cy', y)
+      .attr('r', 0)
+      .attr('fill', '#c9a84c')
+      .attr('fill-opacity', 0.85)
+      .attr('stroke', '#e8d48b')
+      .attr('stroke-width', 0.5)
+      .attr('stroke-opacity', 0.4)
+      .attr('data-id', s.id)
+      .attr('data-start', s.start)
+      .attr('data-end', s.end)
+      .on('mouseenter', function(event) { showTooltip(event, s, false); })
+      .on('mouseleave', function() { if (selectedDot !== s.id) hideTooltip(); })
+      .on('click', function(event) {
+        event.stopPropagation();
+        if (selectedDot === s.id) {
+          selectedDot = null;
+          hideTooltip();
+        } else {
+          selectedDot = s.id;
+          showTooltip(event, s, false);
+        }
+      });
+  });
+
+  // Fictional dots
+  FICTIONAL.forEach(s => {
+    const [x, y] = projection([s.lng, s.lat]) || [0, 0];
+    dotsGroup.append('circle')
+      .attr('class', 'society-dot fictional-dot')
+      .attr('cx', x)
+      .attr('cy', y)
+      .attr('r', 0)
+      .attr('fill', '#5a9ae0')
+      .attr('fill-opacity', 0.85)
+      .attr('stroke', '#8ac0ff')
+      .attr('stroke-width', 0.5)
+      .attr('stroke-opacity', 0.4)
+      .attr('data-id', s.id)
+      .style('display', 'none')
+      .on('mouseenter', function(event) { showTooltip(event, s, true); })
+      .on('mouseleave', function() { if (selectedDot !== s.id) hideTooltip(); })
+      .on('click', function(event) {
+        event.stopPropagation();
+        if (selectedDot === s.id) {
+          selectedDot = null;
+          hideTooltip();
+        } else {
+          selectedDot = s.id;
+          showTooltip(event, s, true);
+        }
+      });
+  });
+
+  updateDots();
+}
+
+function updateDots() {
+  let activeCount = 0;
+
+  // Historical dots
+  g.selectAll('.historical').each(function() {
+    const el = d3.select(this);
+    const start = +el.attr('data-start');
+    const end = +el.attr('data-end');
+    const isActive = currentYear >= start && currentYear <= end;
+
+    if (isActive) {
+      activeCount++;
+      const progress = (currentYear - start) / (end - start || 1);
+      const r = 3.5 + progress * 2;
+      el.transition().duration(200)
+        .attr('r', r)
+        .attr('fill-opacity', 0.85);
+      el.classed('active', true);
+    } else {
+      el.transition().duration(300)
+        .attr('r', 0)
+        .attr('fill-opacity', 0);
+      el.classed('active', false);
+    }
+  });
+
+  // Fictional dots
+  if (showFictional) {
+    g.selectAll('.fictional-dot').each(function() {
+      const el = d3.select(this);
+      el.style('display', null);
+      el.transition().duration(400)
+        .attr('r', 5)
+        .attr('fill-opacity', 0.85);
+      el.classed('fictional', true);
+    });
+    activeCount += FICTIONAL.length;
+  } else {
+    g.selectAll('.fictional-dot').each(function() {
+      const el = d3.select(this);
+      el.transition().duration(300)
+        .attr('r', 0)
+        .attr('fill-opacity', 0)
+        .on('end', () => el.style('display', 'none'));
+      el.classed('fictional', false);
+    });
+  }
+
+  document.getElementById('count-num').textContent = activeCount;
+}
+
+// ─── TOOLTIP ───
+function showTooltip(event, data, isFictional) {
+  const tooltip = document.getElementById('tooltip');
+  const ttName = document.getElementById('tt-name');
+  const ttTime = document.getElementById('tt-time');
+  const ttGeo = document.getElementById('tt-geo');
+  const ttInst = document.getElementById('tt-inst');
+  const ttMech = document.getElementById('tt-mech');
+  const ttSize = document.getElementById('tt-size');
+
+  ttName.textContent = data.name;
+  ttName.className = 'tt-name' + (isFictional ? ' fictional' : '');
+  ttTime.textContent = data.timeSpan + (data.source ? ' · ' + data.source : '');
+  ttGeo.textContent = data.geography;
+  ttInst.textContent = data.institutions;
+  ttMech.textContent = data.mechanisms;
+  ttSize.textContent = data.size ? 'Size: ' + data.size : '';
+
+  tooltip.classList.add('visible');
+
+  // Position
+  let x = event.clientX + 16;
+  let y = event.clientY - 10;
+  if (x + 350 > window.innerWidth) x = event.clientX - 360;
+  if (y + 300 > window.innerHeight) y = window.innerHeight - 310;
+  if (y < 80) y = 80;
+
+  tooltip.style.left = x + 'px';
+  tooltip.style.top = y + 'px';
+}
+
+function hideTooltip() {
+  document.getElementById('tooltip').classList.remove('visible');
+}
+
+document.getElementById('tt-close').addEventListener('click', () => {
+  selectedDot = null;
+  hideTooltip();
+});
+
+document.addEventListener('click', (e) => {
+  if (!e.target.closest('.society-dot') && !e.target.closest('#tooltip')) {
+    selectedDot = null;
+    hideTooltip();
+  }
+});
+
+// ─── TIMELINE CONTROLS ───
+const slider = document.getElementById('timeline-slider');
+const yearDisplay = document.getElementById('year-display');
+
+slider.addEventListener('input', function() {
+  currentYear = parseInt(this.value);
+  updateUI();
+});
+
+function updateUI() {
+  yearDisplay.innerHTML = formatYear(currentYear) + '<span class="era">' + getEra(currentYear) + '</span>';
+  updateDots();
+}
+
+// Play/pause
+const playBtn = document.getElementById('play-btn');
+playBtn.addEventListener('click', () => {
+  playing = !playing;
+  playBtn.textContent = playing ? '⏸' : '▶';
+  if (playing) animate();
+  else cancelAnimationFrame(animFrame);
+});
+
+let lastTime = 0;
+function animate(timestamp) {
+  if (!playing) return;
+  if (!lastTime) lastTime = timestamp;
+  const delta = timestamp - lastTime;
+
+  if (delta > 40) {
+    currentYear += playSpeed * 5;
+    if (currentYear > 2023) {
+      currentYear = -4100;
+    }
+    slider.value = currentYear;
+    updateUI();
+    lastTime = timestamp;
+  }
+
+  animFrame = requestAnimationFrame(animate);
+}
+
+// Speed buttons
+document.querySelectorAll('#speed-control button').forEach(btn => {
+  btn.addEventListener('click', function() {
+    playSpeed = parseInt(this.dataset.speed);
+    document.querySelectorAll('#speed-control button').forEach(b => b.classList.remove('active-speed'));
+    this.classList.add('active-speed');
+  });
+});
+
+// Epoch markers
+document.querySelectorAll('.epoch-mark').forEach(mark => {
+  mark.addEventListener('click', function() {
+    currentYear = parseInt(this.dataset.year);
+    slider.value = currentYear;
+    updateUI();
+  });
+});
+
+// Fiction toggle
+const fictionBtn = document.getElementById('fiction-toggle');
+const fictionBanner = document.getElementById('fiction-banner');
+const legendFiction = document.getElementById('legend-fiction');
+
+fictionBtn.addEventListener('click', () => {
+  showFictional = !showFictional;
+  fictionBtn.classList.toggle('active', showFictional);
+  fictionBanner.classList.toggle('visible', showFictional);
+  legendFiction.style.display = showFictional ? 'flex' : 'none';
+  fictionBtn.textContent = showFictional ? '⬡ Return to History' : '⬡ Enter Fictional Worlds';
+  updateDots();
+});
+
+// ─── ZOOM ───
+const zoom = d3.zoom()
+  .scaleExtent([1, 8])
+  .on('zoom', (event) => {
+    g.attr('transform', event.transform);
+  });
+
+svg.call(zoom);
+
+// ─── RESIZE ───
+window.addEventListener('resize', () => {
+  const w = window.innerWidth;
+  const h = window.innerHeight;
+  svg.attr('width', w).attr('height', h);
+  projection.scale(w / 5.8).translate([w / 2, h / 2 + 20]);
+  g.selectAll('path').attr('d', path);
+  // Reposition dots
+  SOCIETIES.forEach(s => {
+    const [x, y] = projection([s.lng, s.lat]) || [0, 0];
+    g.select(`[data-id="${s.id}"].historical`).attr('cx', x).attr('cy', y);
+  });
+  FICTIONAL.forEach(s => {
+    const [x, y] = projection([s.lng, s.lat]) || [0, 0];
+    g.select(`[data-id="${s.id}"].fictional-dot`).attr('cx', x).attr('cy', y);
+  });
+});
+
+// Init
+updateUI();
+</script>
+</body>
+</html>
