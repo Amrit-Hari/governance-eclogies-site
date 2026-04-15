@@ -442,6 +442,179 @@ svg#world-map {
   background: rgba(201,184,122,0.1);
 }
 
+/* Filter Panel */
+#filter-panel {
+  position: absolute;
+  top: 70px;
+  left: 0;
+  bottom: 140px;
+  width: 260px;
+  z-index: 100;
+  display: flex;
+  flex-direction: column;
+  pointer-events: none;
+}
+
+#filter-toggle {
+  pointer-events: all;
+  position: absolute;
+  top: 0;
+  left: 20px;
+  font-family: 'DM Mono', monospace;
+  font-size: 0.68rem;
+  letter-spacing: 0.08em;
+  padding: 7px 14px;
+  border: 1px solid #2a2a3a;
+  border-radius: 16px;
+  background: rgba(14,14,20,0.85);
+  color: #6a6255;
+  cursor: pointer;
+  transition: all 0.3s;
+  backdrop-filter: blur(6px);
+}
+
+#filter-toggle:hover { color: #c9b87a; border-color: #3a3528; }
+#filter-toggle.active { color: #c9b87a; border-color: #3a3528; background: rgba(20,20,28,0.95); }
+
+#filter-body {
+  pointer-events: all;
+  margin-top: 40px;
+  margin-left: 12px;
+  padding: 14px 16px;
+  background: rgba(12,12,18,0.94);
+  border: 1px solid #1e1e2a;
+  border-radius: 10px;
+  backdrop-filter: blur(12px);
+  overflow-y: auto;
+  max-height: 100%;
+  display: none;
+  flex-direction: column;
+  gap: 6px;
+  scrollbar-width: thin;
+  scrollbar-color: #2a2a3a transparent;
+}
+
+#filter-body::-webkit-scrollbar { width: 4px; }
+#filter-body::-webkit-scrollbar-track { background: transparent; }
+#filter-body::-webkit-scrollbar-thumb { background: #2a2a3a; border-radius: 2px; }
+
+#filter-body.visible { display: flex; }
+
+#filter-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 6px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid #1e1e2a;
+}
+
+#filter-header .filter-title {
+  font-family: 'DM Mono', monospace;
+  font-size: 0.6rem;
+  color: #4a4438;
+  text-transform: uppercase;
+  letter-spacing: 0.15em;
+}
+
+#filter-clear {
+  font-family: 'DM Mono', monospace;
+  font-size: 0.55rem;
+  color: #4a4438;
+  cursor: pointer;
+  background: none;
+  border: 1px solid transparent;
+  padding: 2px 8px;
+  border-radius: 8px;
+  transition: all 0.2s;
+  letter-spacing: 0.05em;
+}
+
+#filter-clear:hover { color: #c9b87a; border-color: #3a3528; }
+
+#filter-match-count {
+  font-family: 'DM Mono', monospace;
+  font-size: 0.6rem;
+  color: #6a6255;
+  padding: 4px 0 2px;
+  min-height: 20px;
+}
+
+#filter-match-count .match-num { color: #c9b87a; font-weight: 600; }
+
+.mech-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-family: 'DM Mono', monospace;
+  font-size: 0.62rem;
+  color: #5a5448;
+  padding: 5px 10px;
+  border: 1px solid #1a1a24;
+  border-radius: 12px;
+  cursor: pointer;
+  transition: all 0.25s;
+  background: rgba(18,18,24,0.6);
+  letter-spacing: 0.02em;
+  line-height: 1;
+}
+
+.mech-tag:hover { color: #8a7d68; border-color: #2a2a3a; background: rgba(25,25,32,0.8); }
+
+.mech-tag.selected {
+  color: #c9b87a;
+  border-color: #3a3528;
+  background: rgba(201,184,122,0.08);
+  box-shadow: 0 0 8px rgba(201,184,122,0.06);
+}
+
+.mech-tag .tag-count {
+  font-size: 0.52rem;
+  color: #3a3528;
+  min-width: 14px;
+  text-align: right;
+}
+
+.mech-tag.selected .tag-count { color: #6a6255; }
+
+#filter-tags {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.filter-group {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.filter-group-label {
+  font-family: 'DM Mono', monospace;
+  font-size: 0.52rem;
+  color: #3a3528;
+  text-transform: uppercase;
+  letter-spacing: 0.18em;
+  padding: 4px 2px 2px;
+  margin-top: 2px;
+}
+
+.filter-group-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+/* Dimmed dots when filtering */
+.society-dot.dimmed {
+  opacity: 0.08 !important;
+  pointer-events: none;
+}
+
+.society-dot.filter-highlight {
+  filter: drop-shadow(0 0 6px rgba(212, 175, 85, 0.9)) !important;
+}
+
 /* Legend */
 #legend {
   position: absolute;
@@ -487,6 +660,18 @@ svg#world-map {
 </div>
 
 <div id="fiction-banner">⬡ Speculative Mode — Fictional Governance Ecologies ⬡</div>
+
+<div id="filter-panel">
+  <button id="filter-toggle">◇ Mechanisms</button>
+  <div id="filter-body">
+    <div id="filter-header">
+      <span class="filter-title">Filter by Mechanism</span>
+      <button id="filter-clear">clear</button>
+    </div>
+    <div id="filter-match-count"></div>
+    <div id="filter-tags"></div>
+  </div>
+</div>
 
 <div id="tooltip">
   <div id="tooltip-inner">
@@ -897,6 +1082,164 @@ window.addEventListener('resize', () => {
     g.select(`[data-id="${s.id}"].fictional-dot`).attr('cx', x).attr('cy', y);
   });
 });
+
+// ─── MECHANISM FILTER ───
+const activeMechs = new Set();
+
+// Extract and count mechanisms
+const mechCounts = {};
+SOCIETIES.forEach(s => {
+  s.mechanisms.split(',').forEach(m => {
+    const t = m.trim();
+    if (t) mechCounts[t] = (mechCounts[t] || 0) + 1;
+  });
+});
+
+// Categorized mechanisms matching the Collective Governance Database glossary
+const MECH_CATEGORIES = [
+  {
+    label: 'Selection & Leadership',
+    mechs: ['Election','Heredity','Meritocracy','Lottery','First among equals','Co-optation','Divine right','Chieftainship','Figurehead king']
+  },
+  {
+    label: 'Deliberation & Assembly',
+    mechs: ['Consensus','Deliberation','Assembly','Council','Unanimity','Majority voting','Voting','Consultation','Public meetings','Gathering','Committee','Representation','Delegation','Consent']
+  },
+  {
+    label: 'Accountability & Law',
+    mechs: ['Term limits','Checks and balances','Tribunal','Constitution','Jury','Police','Mediation','Arbitration','Scrutiny','Ostracism','Veto','Graduated sanctions','Monitoring']
+  },
+  {
+    label: 'Social Structure',
+    mechs: ['Gerontocracy','Matriarchy','Matrilineality','Female participation','Dual-sex system','Property requirement','Confederacy','Enfranchisement']
+  },
+  {
+    label: 'Culture & Informal',
+    mechs: ['Dreaming','Mockery','Reputational risk','Self-help','Exit']
+  }
+];
+
+const filterTags = document.getElementById('filter-tags');
+
+MECH_CATEGORIES.forEach(cat => {
+  // Only show categories that have at least one mechanism present in data
+  const validMechs = cat.mechs.filter(m => mechCounts[m] && mechCounts[m] >= 2);
+  if (validMechs.length === 0) return;
+
+  const group = document.createElement('div');
+  group.className = 'filter-group';
+
+  const label = document.createElement('div');
+  label.className = 'filter-group-label';
+  label.textContent = cat.label;
+  group.appendChild(label);
+
+  const tagsWrap = document.createElement('div');
+  tagsWrap.className = 'filter-group-tags';
+
+  // Sort within category by frequency
+  validMechs.sort((a, b) => (mechCounts[b] || 0) - (mechCounts[a] || 0));
+
+  validMechs.forEach(mech => {
+    const count = mechCounts[mech];
+    const tag = document.createElement('span');
+    tag.className = 'mech-tag';
+    tag.innerHTML = mech + '<span class="tag-count">' + count + '</span>';
+    tag.dataset.mech = mech;
+    tag.addEventListener('click', () => {
+      if (activeMechs.has(mech)) {
+        activeMechs.delete(mech);
+        tag.classList.remove('selected');
+      } else {
+        activeMechs.add(mech);
+        tag.classList.add('selected');
+      }
+      applyMechFilter();
+    });
+    tagsWrap.appendChild(tag);
+  });
+
+  group.appendChild(tagsWrap);
+  filterTags.appendChild(group);
+});
+
+// Toggle panel
+const filterToggle = document.getElementById('filter-toggle');
+const filterBody = document.getElementById('filter-body');
+filterToggle.addEventListener('click', () => {
+  const isOpen = filterBody.classList.contains('visible');
+  filterBody.classList.toggle('visible', !isOpen);
+  filterToggle.classList.toggle('active', !isOpen);
+  filterToggle.textContent = isOpen ? '◇ Mechanisms' : '◆ Mechanisms';
+});
+
+// Clear button
+document.getElementById('filter-clear').addEventListener('click', () => {
+  activeMechs.clear();
+  document.querySelectorAll('.mech-tag.selected').forEach(t => t.classList.remove('selected'));
+  applyMechFilter();
+});
+
+function getSocietyMechs(s) {
+  return new Set(s.mechanisms.split(',').map(m => m.trim()).filter(Boolean));
+}
+
+function applyMechFilter() {
+  const matchInfo = document.getElementById('filter-match-count');
+
+  if (activeMechs.size === 0) {
+    // No filter active — remove all dimming
+    g.selectAll('.historical').each(function() {
+      d3.select(this).classed('dimmed', false).classed('filter-highlight', false);
+    });
+    g.selectAll('.fictional-dot').each(function() {
+      d3.select(this).classed('dimmed', false).classed('filter-highlight', false);
+    });
+    matchInfo.innerHTML = '';
+    updateDots();
+    return;
+  }
+
+  let matchCount = 0;
+  let matchNames = [];
+
+  // Historical
+  SOCIETIES.forEach(s => {
+    const el = g.select('[data-id="' + s.id + '"].historical');
+    const sMechs = getSocietyMechs(s);
+    const matches = [...activeMechs].every(m => sMechs.has(m));
+    if (matches) {
+      matchCount++;
+      matchNames.push(s.name);
+      el.classed('dimmed', false).classed('filter-highlight', true);
+      // Make matching dots visible regardless of timeline
+      el.transition().duration(300).attr('r', 5).attr('fill-opacity', 0.9);
+    } else {
+      el.classed('dimmed', true).classed('filter-highlight', false);
+      el.transition().duration(300).attr('r', function() {
+        return +d3.select(this).attr('r'); // keep current size but dim
+      });
+    }
+  });
+
+  // Fictional (if visible)
+  if (showFictional) {
+    FICTIONAL.forEach(s => {
+      const el = g.select('[data-id="' + s.id + '"].fictional-dot');
+      const sMechs = getSocietyMechs(s);
+      const matches = [...activeMechs].every(m => sMechs.has(m));
+      if (matches) {
+        matchCount++;
+        el.classed('dimmed', false).classed('filter-highlight', true);
+      } else {
+        el.classed('dimmed', true).classed('filter-highlight', false);
+      }
+    });
+  }
+
+  const mechList = [...activeMechs].join(' + ');
+  matchInfo.innerHTML = '<span class="match-num">' + matchCount + '</span> societ' + (matchCount === 1 ? 'y' : 'ies') + ' with ' + mechList;
+}
 
 // Init
 updateUI();
